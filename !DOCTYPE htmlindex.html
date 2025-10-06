@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>神経衰弱ゲーム</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Arial', sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(to bottom right, #c084fc, #f9a8d4, #93c5fd);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      font-weight: bold;
+      color: white;
+      margin-bottom: 1.5rem;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+    }
+
+    .score-board {
+      background: rgba(255, 255, 255, 0.9);
+      border-radius: 0.5rem;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      display: flex;
+      gap: 2rem;
+      font-size: 1.125rem;
+      font-weight: 600;
+    }
+
+    .turns {
+      color: #2563eb;
+    }
+
+    .score {
+      color: #16a34a;
+    }
+
+    .game-board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .card {
+      width: 6rem;
+      height: 6rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3rem;
+      border-radius: 0.75rem;
+      cursor: pointer;
+      transition: all 0.3s;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+
+    .card:hover {
+      transform: scale(1.05);
+    }
+
+    .card.hidden {
+      background: linear-gradient(to bottom right, #6366f1, #9333ea);
+    }
+
+    .card.flipped {
+      background: white;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+
+    .card.matched {
+      background: white;
+      opacity: 0.5;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+
+    .reset-btn {
+      background: white;
+      color: #9333ea;
+      padding: 0.75rem 1.5rem;
+      border-radius: 9999px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      transition: all 0.3s;
+      font-size: 1rem;
+    }
+
+    .reset-btn:hover {
+      background: #faf5ff;
+    }
+
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal.show {
+      display: flex;
+    }
+
+    .modal-content {
+      background: white;
+      border-radius: 1rem;
+      padding: 3rem;
+      text-align: center;
+      box-shadow: 0 25px 50px rgba(0,0,0,0.3);
+    }
+
+    .modal-emoji {
+      font-size: 5rem;
+      margin-bottom: 1rem;
+    }
+
+    .modal-title {
+      font-size: 2.5rem;
+      font-weight: bold;
+      margin-bottom: 1rem;
+    }
+
+    .modal-title.win {
+      color: #eab308;
+    }
+
+    .modal-title.lose {
+      color: #ef4444;
+    }
+
+    .modal-text {
+      font-size: 1.25rem;
+      color: #374151;
+      margin-bottom: 1.5rem;
+    }
+
+    .modal-btn {
+      background: linear-gradient(to right, #3b82f6, #9333ea);
+      color: white;
+      padding: 0.75rem 2rem;
+      border-radius: 9999px;
+      font-size: 1.125rem;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+
+    .modal-btn:hover {
+      background: linear-gradient(to right, #2563eb, #7e22ce);
+    }
+  </style>
+</head>
+<body>
+  <h1>神経衰弱</h1>
+  
+  <div class="score-board">
+    <div>残り回数: <span class="turns" id="turnsLeft">10</span></div>
+    <div>得点: <span class="score" id="score">0</span> / 8</div>
+  </div>
+
+  <div class="game-board" id="gameBoard"></div>
+
+  <button class="reset-btn" onclick="initializeGame()">ゲームをリセット</button>
+
+  <div class="modal" id="modal">
+    <div class="modal-content">
+      <div class="modal-emoji" id="modalEmoji"></div>
+      <h2 class="modal-title" id="modalTitle"></h2>
+      <p class="modal-text" id="modalText"></p>
+      <button class="modal-btn" onclick="initializeGame()">もう一度プレイ</button>
+    </div>
+  </div>
+
+  <script>
+    const symbols = ['🌸', '🌺', '🌻', '🌼', '🌷', '🌹', '🍎', '🍊'];
+    let cards = [];
+    let flipped = [];
+    let matched = [];
+    let turns = 0;
+    let score = 0;
+    let gameOver = false;
+    let isProcessing = false;
+
+    function initializeGame() {
+      const shuffledCards = [...symbols, ...symbols]
+        .sort(() => Math.random() - 0.5)
+        .map((symbol, index) => ({ id: index, symbol }));
+      
+      cards = shuffledCards;
+      flipped = [];
+      matched = [];
+      turns = 0;
+      score = 0;
+      gameOver = false;
+      isProcessing = false;
+
+      updateDisplay();
+      renderCards();
+      hideModal();
+    }
+
+    function renderCards() {
+      const board = document.getElementById('gameBoard');
+      board.innerHTML = '';
+
+      cards.forEach(card => {
+        const cardEl = document.createElement('div');
+        cardEl.className = 'card hidden';
+        cardEl.dataset.id = card.id;
+        cardEl.onclick = () => handleCardClick(card.id);
+        board.appendChild(cardEl);
+      });
+    }
+
+    function handleCardClick(id) {
+      if (isProcessing || flipped.length === 2 || flipped.includes(id) || matched.includes(id) || gameOver) {
+        return;
+      }
+
+      flipped.push(id);
+      updateCardDisplay(id);
+
+      if (flipped.length === 2) {
+        isProcessing = true;
+        const [first, second] = flipped;
+        const firstCard = cards.find(c => c.id === first);
+        const secondCard = cards.find(c => c.id === second);
+
+        if (firstCard.symbol === secondCard.symbol) {
+          setTimeout(() => {
+            matched.push(first, second);
+            flipped = [];
+            score++;
+            turns++;
+            isProcessing = false;
+            updateDisplay();
+            updateCardDisplay(first);
+            updateCardDisplay(second);
+
+            if (matched.length === 16) {
+              gameOver = true;
+              showModal(true);
+            } else if (turns >= 10) {
+              gameOver = true;
+              showModal(false);
+            }
+          }, 600);
+        } else {
+          setTimeout(() => {
+            flipped = [];
+            turns++;
+            isProcessing = false;
+            updateDisplay();
+            updateCardDisplay(first);
+            updateCardDisplay(second);
+
+            if (turns >= 10) {
+              gameOver = true;
+              showModal(false);
+            }
+          }, 1000);
+        }
+      }
+    }
+
+    function updateCardDisplay(id) {
+      const cardEl = document.querySelector(`[data-id="${id}"]`);
+      const card = cards.find(c => c.id === id);
+
+      if (matched.includes(id)) {
+        cardEl.className = 'card matched';
+        cardEl.textContent = card.symbol;
+      } else if (flipped.includes(id)) {
+        cardEl.className = 'card flipped';
+        cardEl.textContent = card.symbol;
+      } else {
+        cardEl.className = 'card hidden';
+        cardEl.textContent = '';
+      }
+    }
+
+    function updateDisplay() {
+      document.getElementById('turnsLeft').textContent = 10 - turns;
+      document.getElementById('score').textContent = score;
+    }
+
+    function showModal(won) {
+      const modal = document.getElementById('modal');
+      const emoji = document.getElementById('modalEmoji');
+      const title = document.getElementById('modalTitle');
+      const text = document.getElementById('modalText');
+
+      if (won) {
+        emoji.textContent = '🏆';
+        title.textContent = 'おめでとう！';
+        title.className = 'modal-title win';
+        text.textContent = '全てのペアを見つけました！';
+      } else {
+        emoji.textContent = '😢';
+        title.textContent = 'あなたの負け';
+        title.className = 'modal-title lose';
+        text.textContent = '10回以内にクリアできませんでした';
+      }
+
+      modal.classList.add('show');
+    }
+
+    function hideModal() {
+      document.getElementById('modal').classList.remove('show');
+    }
+
+    initializeGame();
+  </script>
+</body>
+</html>
